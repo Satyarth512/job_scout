@@ -18,5 +18,52 @@ services:
       timeout: 5s
       retries: 5
 
+  temporal:
+    image: temporalio/auto-setup:latest
+    container_name: job_scout_temporal
+    ports:
+      - "7233:7233" # gRPC
+    environment:
+      - DB=postgres12
+      - DB_PORT=5432
+      - POSTGRES_USER=jobscout
+      - POSTGRES_PWD=securepassword
+      - POSTGRES_SEEDS=db
+    depends_on:
+      db:
+        condition: service_healthy
+
+  temporal-ui:
+    image: temporalio/ui:latest
+    container_name: job_scout_temporal_ui
+    ports:
+      - "8233:8080"
+    environment:
+      - TEMPORAL_ADDRESS=temporal:7233
+      - TEMPORAL_CORS_ORIGINS=http://localhost:8233
+    env_file:
+      - .env
+    depends_on:
+      - temporal
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:latest
+    container_name: job_scout_clickhouse
+    ports:
+      - "8123:8123" # HTTP port
+      - "9000:9000" # Native port
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    environment:
+      - CLICKHOUSE_USER=jobscout
+      - CLICKHOUSE_PASSWORD=securepassword
+      - CLICKHOUSE_DB=jobscout
+      - CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+
 volumes:
   postgres_data:
+  clickhouse_data:

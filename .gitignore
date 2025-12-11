@@ -9,3 +9,12 @@ data/*.pdf
 venv/
 .venv/
 .pytest_cache/
+
+# Runtime PIDs
+*.pid
+
+# Logs
+logs/
+
+# Local Settings
+data/settings.json

@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClickHouse Logs | Job Scout</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        body {
+            background-color: var(--bg-body);
+            color: var(--text-primary);
+            font-family: 'Inter', sans-serif;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .log-table {
+            width: 100%;
+            border-collapse: collapse;
+            background: #fff;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+        }
+
+        .log-table th,
+        .log-table td {
+            padding: 12px 16px;
+            text-align: left;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        .log-table th {
+            background: #f8fafc;
+            font-weight: 600;
+            color: var(--text-secondary);
+        }
+
+        .log-table tr:hover {
+            background-color: #f1f5f9;
+        }
+
+        .badge {
+            padding: 4px 8px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            font-weight: 600;
+        }
+
+        .badge-INFO {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        .badge-ERROR {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        .badge-WARNING {
+            background: #fef3c7;
+            color: #92400e;
+        }
+
+        .refresh-btn {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+    </style>
+</head>
+
+<body>
+    <div class="container">
+        <div class="header">
+            <h1><i data-lucide="database" style="vertical-align: middle;"></i> System Logs</h1>
+            <div style="display: flex; gap: 12px;">
+                <a href="/" class="btn btn-outline">Back to Board</a>
+                <button onclick="stopScraper()" class="btn btn-danger"
+                    style="background: #fee2e2; color: #991b1b; border: 1px solid #ef4444;">
+                    <i data-lucide="square" size="16"></i> Stop Scraper
+                </button>
+                <button onclick="loadLogs()" class="btn btn-primary refresh-btn">
+                    <i data-lucide="refresh-cw" size="16"></i> Refresh
+                </button>
+            </div>
+        </div>
+
+        <table class="log-table">
+            <thead>
+                <tr>
+                    <th style="width: 180px;">Timestamp</th>
+                    <th style="width: 100px;">Level</th>
+                    <th style="width: 120px;">Source</th>
+                    <th>Message</th>
+                </tr>
+            </thead>
+            <tbody id="logBody">
+                <tr>
+                    <td colspan="4" style="text-align:center; padding: 20px;">Loading logs...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        async function loadLogs() {
+            const tbody = document.getElementById('logBody');
+            tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 20px;">Loading logs...</td></tr>';
+
+            try {
+                const res = await fetch('/api/clickhouse/logs');
+                const data = await res.json();
+
+                if (data.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding: 20px;">No logs found.</td></tr>';
+                    return;
+                }
+
+                tbody.innerHTML = data.map(log => `
+                    <tr>
+                        <td style="font-family: monospace; color: var(--text-secondary);">${new Date(log.timestamp).toLocaleString()}</td>
+                        <td><span class="badge badge-${log.level}">${log.level}</span></td>
+                        <td style="color: var(--text-secondary); font-weight: 500;">${log.source}</td>
+                        <td style="font-family: monospace; font-size: 0.9em;">${log.message}</td>
+                    </tr>
+                `).join('');
+
+            } catch (e) {
+                tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color: var(--error);">Failed to load logs: ${e.message}</td></tr>`;
+            }
+        }
+
+        async function stopScraper() {
+            if (!confirm("Are you sure you want to Force Stop the scraper?")) return;
+
+            try {
+                const res = await fetch('/api/stop-scrape', { method: 'POST' });
+                const data = await res.json();
+                if (data.status === 'stopped') {
+                    alert("Scraper stopped successfully.");
+                    loadLogs();
+                } else {
+                    alert("Error stopping scraper: " + data.message);
+                }
+            } catch (e) {
+                alert("Network error: " + e.message);
+            }
+        }
+
+        // Initial Load
+        loadLogs();
+    </script>
+</body>
+
+</html>

@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Job Scout | Application Tracker</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        /* Kanban Board Styles */
+        .board-container {
+            display: flex;
+            gap: 24px;
+            overflow-x: auto;
+            padding-bottom: 20px;
+            height: calc(100vh - 200px);
+        }
+
+        .board-column {
+            flex: 1;
+            /* Match screen width */
+            min-width: 280px;
+            /* Prevent being too small on mobile, but fit on desktop */
+            background: #f1f5f9;
+            border-radius: 12px;
+            display: flex;
+            flex-direction: column;
+            border: 1px solid var(--border-subtle);
+        }
+
+        .column-header {
+            padding: 16px;
+            border-bottom: 1px solid var(--border-subtle);
+            font-weight: 700;
+            color: var(--text-primary);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: #fff;
+            border-radius: 12px 12px 0 0;
+        }
+
+        .column-count {
+            background: var(--bg-body);
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 0.8rem;
+            color: var(--text-secondary);
+        }
+
+        .column-content {
+            padding: 12px;
+            flex-grow: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+
+        /* Compact Card for Board */
+        .board-card {
+            background: #fff;
+            border-radius: 8px;
+            padding: 16px;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+            border: 1px solid var(--border-subtle);
+            cursor: grab;
+            transition: transform 0.2s, box-shadow 0.2s;
+        }
+
+        .board-card:hover {
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            transform: translateY(-2px);
+        }
+
+        .board-card.sortable-ghost {
+            opacity: 0.4;
+            background: #e2e8f0;
+        }
+
+        .board-card-header {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 8px;
+        }
+
+        .board-role {
+            font-weight: 700;
+            font-size: 0.95rem;
+            color: var(--text-primary);
+            margin-bottom: 4px;
+        }
+
+        .board-company {
+            font-size: 0.85rem;
+            color: var(--text-secondary);
+            display: flex;
+            align-items: center;
+            gap: 4px;
+        }
+
+        .board-score {
+            font-size: 0.75rem;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: var(--success-bg);
+            color: var(--success);
+            height: fit-content;
+        }
+
+        .board-actions {
+            margin-top: 12px;
+            display: flex;
+            gap: 8px;
+        }
+
+        .btn-xs {
+            padding: 4px 8px;
+            font-size: 0.75rem;
+        }
+
+        /* Status Colors */
+        .col-NEW .column-header {
+            border-top: 3px solid var(--primary);
+        }
+
+        .col-APPLIED .column-header {
+            border-top: 3px solid var(--warning);
+        }
+
+        .col-INTERVIEW .column-header {
+            border-top: 3px solid var(--ai-text);
+        }
+
+        .col-OFFER .column-header {
+            border-top: 3px solid var(--success);
+        }
+
+        .col-REJECTED .column-header {
+            border-top: 3px solid var(--error);
+        }
+    </style>
+</head>
+
+<body>
+    {% macro card_template(job) %}
+    <div class="board-card" data-id="{{ job.id }}" onclick="openDetailModal(this)" data-role="{{ job.role }}"
+        data-company="{{ job.company }}" data-reason="{{ job.reason }}" data-link="{{ job.link }}">
+        <div class="board-card-header">
+            <div class="board-score">{{ job.score }}%</div>
+            {% if job.is_ai_company|lower == 'true' %}
+            <i data-lucide="sparkles" size="14" color="var(--ai-text)"></i>
+            {% endif %}
+        </div>
+        <div class="board-role">{{ job.role }}</div>
+        <div class="board-company">
+            <i data-lucide="building-2" size="12"></i> {{ job.company }}
+        </div>
+        <div class="board-actions">
+            <!-- Prevent card click event from firing when clicking buttons -->
+            <a href="{{ job.link }}" target="_blank" class="btn btn-outline btn-xs"
+                onclick="event.stopPropagation()">Link</a>
+            <button class="btn btn-primary btn-xs" onclick="event.stopPropagation(); openColdMsg(this)"
+                data-msg="{{ job.cold_message }}" data-role="{{ job.role }}">Msg</button>
+        </div>
+    </div>
+    {% endmacro %}
+
+    <!-- Sticky Navigation -->
+    <nav class="navbar">
+        <div class="container nav-content">
+            <div class="brand">
+                <div class="brand-icon">
+                    <i data-lucide="zap" size="24"></i>
+                </div>
+                <div>
+                    <h1>Job Scout</h1>
+                    <span class="brand-badge">Tracker Board</span>
+                </div>
+            </div>
+            <div class="nav-actions" style="display: flex; gap: 12px; align-items: center;">
+                <button id="btnScrape" onclick="triggerScrape()" class="btn btn-outline"
+                    style="display: flex; gap: 6px; align-items: center;">
+                    <i data-lucide="play" size="16"></i> Start Scraper
+                </button>
+                <a href="/analysis" class="btn btn-gradient">
+                    <i data-lucide="bar-chart-2" size="18"></i> Market Gaps
+                </a>
+            </div>
+        </div>
+    </nav>
+
+
+    <!-- Scraper Settings Modal -->
+    <div id="scraperSettingsOverlay" class="modal-overlay">
+        <div class="modal-content" style="max-width: 500px;">
+            <div class="modal-header">
+                <h3>Scraper Settings</h3>
+                <button onclick="closeScraperModal()" style="border:none; background:none; cursor:pointer;"><i
+                        data-lucide="x"></i></button>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 16px; margin: 20px 0;">
+                <div>
+                    <label style="font-weight: 600; font-size: 0.9rem; display: block; margin-bottom: 6px;">Excluded
+                        Companies (comma separated)</label>
+                    <input type="text" id="filterExcludedCompanies" placeholder="e.g. Akamai, Turing, TCS"
+                        class="cold-msg-box" style="height: 40px; min-height: 40px;">
+                    <small style="color: var(--text-secondary);">Jobs from these companies will be skipped.</small>
+                </div>
+
+                <div>
+                    <label style="font-weight: 600; font-size: 0.9rem; display: block; margin-bottom: 6px;">Allowed
+                        Titles (comma separated)</label>
+                    <input type="text" id="filterAllowedTitles" placeholder="e.g. Software Engineer, Backend"
+                        class="cold-msg-box" style="height: 40px; min-height: 40px;">
+                    <small style="color: var(--text-secondary);">Only strict matches kept. Leave empty for all.</small>
+                </div>
+
+                <div>
+                    <label style="font-weight: 600; font-size: 0.9rem; display: block; margin-bottom: 6px;">Excluded
+                        Keywords (comma separated)</label>
+                    <input type="text" id="filterExcludedKeywords" placeholder="e.g. Fullstack, AI Engineer"
+                        class="cold-msg-box" style="height: 40px; min-height: 40px;">
+                    <small style="color: var(--text-secondary);">Skip jobs containing these words.</small>
+                </div>
+
+                <div style="border-top: 1px solid var(--border-subtle); padding-top: 16px; margin-top: 8px;">
+                    <label style="font-weight: 600; font-size: 0.9rem; display: block; margin-bottom: 6px;">Update
+                        Resume (PDF)</label>
+                    <input type="file" id="filterResume" accept="application/pdf" style="font-size: 0.9rem;">
+                    <small style="color: var(--text-secondary); display:block; margin-top:4px;">Upload to refine AI
+                        matching.</small>
+                </div>
+            </div>
+
+            <div class="job-actions">
+                <button class="btn btn-outline" onclick="closeScraperModal()">Cancel</button>
+                <button class="btn btn-primary" onclick="confirmScrape()">Start Scraper</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        async function openScraperModal() {
+            document.getElementById('scraperSettingsOverlay').classList.add('active');
+
+            // Load Settings
+            try {
+                const res = await fetch("/api/settings");
+                const data = await res.json();
+                if (data.excluded_companies) document.getElementById('filterExcludedCompanies').value = data.excluded_companies;
+                if (data.allowed_titles) document.getElementById('filterAllowedTitles').value = data.allowed_titles;
+                if (data.excluded_keywords) document.getElementById('filterExcludedKeywords').value = data.excluded_keywords;
+            } catch (e) {
+                console.error("Failed to load settings", e);
+            }
+        }
+
+        function closeScraperModal() {
+            document.getElementById('scraperSettingsOverlay').classList.remove('active');
+        }
+
+        async function confirmScrape() {
+            const btn = document.querySelector('#scraperSettingsOverlay .btn-primary');
+            const originalText = btn.innerText;
+            btn.innerText = "Processing...";
+            btn.disabled = true;
+
+            const filters = {
+                excluded_companies: document.getElementById('filterExcludedCompanies').value,
+                allowed_titles: document.getElementById('filterAllowedTitles').value,
+                excluded_keywords: document.getElementById('filterExcludedKeywords').value
+            };
+
+            try {
+                // 1. Upload Resume if exists
+                const resumeInput = document.getElementById('filterResume');
+                if (resumeInput.files.length > 0) {
+                    btn.innerText = "Uploading Resume...";
+                    const formData = new FormData();
+                    formData.append("resume", resumeInput.files[0]);
+
+                    const upRes = await fetch("/api/upload-resume", {
+                        method: "POST",
+                        body: formData
+                    });
+                    if (!upRes.ok) throw new Error("Resume upload failed");
+                }
+
+                // 2. Save Settings
+                btn.innerText = "Saving Settings...";
+                await fetch("/api/settings", {
+                    method: "POST",
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(filters)
+                });
+
+                // 3. Trigger Scrape
+                btn.innerText = "Starting Scraper...";
+                const res = await fetch("/api/trigger-scrape", {
+                    method: "POST",
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(filters)
+                });
+                const data = await res.json();
+
+                if (data.status === 'started') {
+                    alert("Scraper started! Workflow ID: " + data.workflow_id);
+                    closeScraperModal();
+                } else {
+                    alert("Error starting scraper: " + (data.error || "Unknown error"));
+                }
+            } catch (e) {
+                alert("Error: " + e);
+            } finally {
+                btn.innerText = originalText;
+                btn.disabled = false;
+            }
+        }
+
+        /* 
+           Preserving triggerScrape as entry point but redirecting to modal 
+        */
+        function triggerScrape() {
+            openScraperModal();
+        }
+    </script>
+
+    <div class="container" style="max-width: 100%;">
+        <!-- Metrics (optional) -->
+        <div class="metrics-strip" style="margin-bottom: 20px;">
+            <div class="metric-card">
+                <div class="metric-info">
+                    <h3>{{ stats.total }}</h3>
+                    <p>Total Opportunities</p>
+                </div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-info">
+                    <h3>{{ columns.APPLIED|length }}</h3>
+                    <p>In Progress</p>
+                </div>
+            </div>
+            <div class="metric-card">
+                <div class="metric-info">
+                    <h3>{{ columns.INTERVIEW|length }}</h3>
+                    <p>Interviews</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="board-container">
+            <!-- NEW Column -->
+            <div class="board-column col-NEW">
+                <div class="column-header">
+                    <span>To Review</span>
+                    <span class="column-count">{{ columns.NEW|length }}</span>
+                </div>
+                <div class="column-content" id="col-NEW" data-status="NEW">
+                    {% for job in columns.NEW %}
+                    {{ card_template(job) }}
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- APPLIED Column -->
+            <div class="board-column col-APPLIED">
+                <div class="column-header">
+                    <span>Applied</span>
+                    <span class="column-count">{{ columns.APPLIED|length }}</span>
+                </div>
+                <div class="column-content" id="col-APPLIED" data-status="APPLIED">
+                    {% for job in columns.APPLIED %}
+                    {{ card_template(job) }}
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- INTERVIEW Column -->
+            <div class="board-column col-INTERVIEW">
+                <div class="column-header">
+                    <span>Interviewing</span>
+                    <span class="column-count">{{ columns.INTERVIEW|length }}</span>
+                </div>
+                <div class="column-content" id="col-INTERVIEW" data-status="INTERVIEW">
+                    {% for job in columns.INTERVIEW %}
+                    {{ card_template(job) }}
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- OFFER Column -->
+            <div class="board-column col-OFFER">
+                <div class="column-header">
+                    <span>Offer</span>
+                    <span class="column-count">{{ columns.OFFER|length }}</span>
+                </div>
+                <div class="column-content" id="col-OFFER" data-status="OFFER">
+                    {% for job in columns.OFFER %}
+                    {{ card_template(job) }}
+                    {% endfor %}
+                </div>
+            </div>
+
+            <!-- REJECTED Column -->
+            <div class="board-column col-REJECTED">
+                <div class="column-header">
+                    <span>Rejected</span>
+                    <span class="column-count">{{ columns.REJECTED|length }}</span>
+                </div>
+                <div class="column-content" id="col-REJECTED" data-status="REJECTED">
+                    {% for job in columns.REJECTED %}
+                    {{ card_template(job) }}
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Use a macro or simple include concept for cards if Jinja supported it easily here, 
+         but for simplicity we inline the card structure in the loop above or define a macro block at top -->
+
+
+
+    <!-- Cold Message Modal (Reused) -->
+    <div id="modalOverlay" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header" style="display: flex; justify-content: space-between;">
+                <h3>Outreach Draft</h3>
+                <button onclick="closeModal()" style="border:none; background:none; cursor:pointer;"><i
+                        data-lucide="x"></i></button>
+            </div>
+            <textarea id="msgArea" class="cold-msg-box" spellcheck="false"></textarea>
+            <div class="job-actions" style="margin-top:20px;">
+                <button class="btn btn-outline" onclick="closeModal()">Close</button>
+                <button class="btn btn-primary" onclick="copyToClipboard()">Copy</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Job Detail Modal -->
+    <div id="detailOverlay" class="modal-overlay">
+        <div class="modal-content">
+            <div class="modal-header">
+                <div>
+                    <h2 id="detailRole" style="font-size: 1.5rem; color: var(--text-primary);">Role Title</h2>
+                    <p id="detailCompany" style="color: var(--text-secondary); font-size: 1rem; margin-top: 4px;">
+                        Company Name</p>
+                </div>
+                <button onclick="closeDetailModal()" style="border:none; background:none; cursor:pointer;"><i
+                        data-lucide="x"></i></button>
+            </div>
+
+            <div style="margin-bottom: 24px;">
+                <h4 style="color: var(--text-primary); margin-bottom: 8px;">Why it matched:</h4>
+                <div id="detailReason"
+                    style="background: #f8fafc; padding: 16px; border-radius: 8px; border: 1px solid var(--border-subtle); line-height: 1.6; color: var(--text-secondary);">
+                    <!-- Content -->
+                </div>
+            </div>
+
+            <div class="job-actions" style="gap: 12px; display: flex;">
+                <a id="detailLink" href="#" target="_blank" class="btn btn-outline" style="flex:1;">View on LinkedIn</a>
+                <button class="btn btn-outline-danger" style="flex:1; border-color: var(--error); color: var(--error);"
+                    onclick="rejectJobFromModal()">Not Interested</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        // Details Modal Logic
+        const detailOverlay = document.getElementById('detailOverlay');
+        const detailRole = document.getElementById('detailRole');
+        const detailCompany = document.getElementById('detailCompany');
+        const detailReason = document.getElementById('detailReason');
+        const detailLink = document.getElementById('detailLink');
+        let currentDetailJobId = null;
+
+        function openDetailModal(card) {
+            currentDetailJobId = card.getAttribute('data-id');
+            detailRole.innerText = card.getAttribute('data-role');
+            detailCompany.innerText = card.getAttribute('data-company');
+            detailReason.innerText = card.getAttribute('data-reason');
+            detailLink.href = card.getAttribute('data-link');
+
+            detailOverlay.classList.add('active');
+        }
+
+        function closeDetailModal() {
+            detailOverlay.classList.remove('active');
+        }
+
+        async function rejectJobFromModal() {
+            if (!currentDetailJobId) return;
+
+            try {
+                // Optimistic UI Update: Move card to REJECTED column
+                const card = document.querySelector(`.board-card[data-id="${currentDetailJobId}"]`);
+                if (card) {
+                    const rejectedCol = document.getElementById('col-REJECTED');
+                    rejectedCol.appendChild(card);
+                    updateCounts();
+                }
+
+                // Close modal
+                closeDetailModal();
+
+                // API Update
+                await fetch(`/api/jobs/${currentDetailJobId}/status`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ status: 'REJECTED' })
+                });
+
+            } catch (e) {
+                console.error("Failed to reject job", e);
+                alert("Action failed");
+            }
+        }
+
+
+        // Drag and Drop Logic
+        const columns = document.querySelectorAll('.column-content');
+        columns.forEach(col => {
+            new Sortable(col, {
+                group: 'kanban',
+                animation: 150,
+                ghostClass: 'sortable-ghost',
+                onEnd: async function (evt) {
+                    const itemEl = evt.item;
+                    const jobId = itemEl.getAttribute('data-id');
+                    const newStatus = evt.to.getAttribute('data-status');
+
+                    // Update Counts (Simple UI update)
+                    updateCounts();
+
+                    // API Call
+                    try {
+                        await fetch(`/api/jobs/${jobId}/status`, {
+                            method: 'PUT',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ status: newStatus })
+                        });
+                    } catch (e) {
+                        console.error('Failed to update status', e);
+                        alert('Sync failed');
+                    }
+                }
+            });
+        });
+
+        function updateCounts() {
+            document.querySelectorAll('.board-column').forEach(col => {
+                const count = col.querySelector('.column-content').children.length;
+                col.querySelector('.column-count').innerText = count;
+            });
+        }
+
+        // Modal Logic
+        const overlay = document.getElementById('modalOverlay');
+        const msgArea = document.getElementById('msgArea');
+
+        function openColdMsg(btn) {
+            const msg = btn.getAttribute('data-msg');
+            const role = btn.getAttribute('data-role');
+            msgArea.value = (msg && msg !== "None" && msg !== "") ? msg : "No message generated.";
+            overlay.classList.add('active');
+        }
+
+        function closeModal() {
+            overlay.classList.remove('active');
+        }
+
+        function copyToClipboard() {
+            msgArea.select();
+            document.execCommand('copy');
+            closeModal();
+        }
+
+        overlay.addEventListener('click', (e) => {
+            if (e.target === overlay) closeModal();
+        });
+    </script>
+</body>
+
+</html>

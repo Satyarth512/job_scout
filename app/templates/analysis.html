@@ -4,52 +4,43 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Job Scout | Skills Analysis</title>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap"
-        rel="stylesheet">
+    <title>Job Scout | Market Gap Analysis</title>
     <link rel="stylesheet" href="/static/style.css">
     <link rel="stylesheet" href="/static/analysis.css">
     <script src="https://unpkg.com/lucide@latest"></script>
-    <style>
-        body {
-            background-color: #f8fafc;
-        }
-
-        .container-analysis {
-            max-width: 1000px;
-            margin: 40px auto;
-            padding: 0 20px;
-        }
-
-        .back-link {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            color: var(--text-muted);
-            text-decoration: none;
-            font-weight: 500;
-            margin-bottom: 20px;
-            transition: color 0.2s;
-        }
-
-        .back-link:hover {
-            color: var(--accent-primary);
-        }
-    </style>
 </head>
 
 <body>
-    <div class="container-analysis">
-        <a href="/" class="back-link"><i data-lucide="arrow-left" size="18"></i> Back to Dashboard</a>
+    <!-- Sticky Navigation -->
+    <nav class="navbar">
+        <div class="container nav-content">
+            <div class="brand">
+                <a href="/" style="text-decoration: none; display: flex; align-items: center; gap: 12px;">
+                    <div class="brand-icon">
+                        <i data-lucide="zap" size="24"></i>
+                    </div>
+                    <div>
+                        <h1>Job Scout</h1>
+                        <span class="brand-badge">AI Powered</span>
+                    </div>
+                </a>
+            </div>
+            <div class="nav-actions">
+                <a href="/" class="btn btn-outline">
+                    <i data-lucide="arrow-left" size="18"></i> Back to Dashboard
+                </a>
+            </div>
+        </div>
+    </nav>
 
+    <div class="container" style="max-width: 1000px;">
         <div id="analysisBody">
             <div style="text-align: center; padding: 100px 20px;">
                 <span class="loader-new"></span>
-                <h3 style="color: var(--text-main); margin-top: 25px; font-weight: 700; font-size: 1.5rem;">Analyzing
-                    Market Fit...</h3>
-                <p style="color: var(--text-muted); font-size: 1.1rem; margin-top: 10px;">Consulting AI Career Coach on
-                    your recent missed opportunities.</p>
+                <h3 style="color: var(--text-primary); margin-top: 24px; font-weight: 700; font-size: 1.5rem;">Analyzing
+                    Your Fit...</h3>
+                <p style="color: var(--text-secondary); font-size: 1.1rem; margin-top: 12px;">Consulting AI Career Coach
+                    on recent data.</p>
             </div>
         </div>
     </div>
@@ -66,11 +57,11 @@
 
                 if (data.error) {
                     analysisBody.innerHTML = `
-                        <div style="padding: 60px; text-align: center; background: white; border-radius: 16px; border: 1px solid #e2e8f0;">
-                            <div style="color: #ef4444; margin-bottom: 15px;"><i data-lucide="alert-circle" size="48"></i></div>
-                            <h3 style="color: var(--text-main); font-size: 1.5rem; margin-bottom: 10px;">Analysis Failed</h3>
-                            <p style="color: var(--text-muted); font-size: 1.1rem;">${data.error}</p>
-                            <button class="btn btn-primary" onclick="window.location.reload()" style="margin: 25px auto;">Try Again</button>
+                        <div style="padding: 60px; text-align: center; background: white; border-radius: 16px; border: 1px solid var(--border-subtle);">
+                            <div style="color: var(--error); margin-bottom: 16px;"><i data-lucide="alert-circle" size="48"></i></div>
+                            <h3 style="color: var(--text-primary); font-size: 1.5rem; margin-bottom: 12px;">Analysis Failed</h3>
+                            <p style="color: var(--text-secondary); font-size: 1.1rem;">${data.error}</p>
+                            <button class="btn btn-primary" onclick="window.location.reload()" style="margin: 32px auto;">Try Again</button>
                         </div>`;
                     lucide.createIcons();
                     return;
@@ -94,37 +85,26 @@
                 `).join('');
 
                 analysisBody.innerHTML = `
-                    <div class="analysis-container" style="background: white; border-radius: 20px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); border: 1px solid #e2e8f0; padding: 40px;">
-                        <div class="modal-header-modern">
-                            <div>
-                                <h2 class="modal-title-main">Market Gap Analysis</h2>
-                                <p class="modal-subtitle">AI-Driven Insights to boost your profile.</p>
+                    <div class="analysis-container">
+                        <div class="analysis-card">
+                            <div class="modal-header-modern">
                             </div>
-                            <div style="padding: 10px 20px; background: #eff6ff; border-radius: 8px; color: var(--accent-primary); font-weight: 600;">
-                                <i data-lucide="target" size="16" style="vertical-align: middle; margin-right: 5px;"></i>
-                                Customized for You
+                            <div class="gap-grid">
+                                ${gapsHtml}
                             </div>
-                        </div>
-
-                        <div class="section-header">
-                            <i data-lucide="layers" size="24" color="var(--accent-primary)"></i>
-                            <span class="section-title" style="font-size: 1.2rem;">Critical Missing Skills</span>
-                        </div>
-                        <div class="gap-grid">
-                            ${gapsHtml}
-                        </div>
-                        
-                        <div class="summary-box">
-                            <h3><i data-lucide="sparkles" size="20"></i> Executive Summary</h3>
-                            <p class="summary-text" style="font-size: 1.1rem;">${data.summary}</p>
-                        </div>
-                        
-                        <div class="section-header">
-                            <i data-lucide="briefcase" size="24" color="var(--accent-primary)"></i>
-                            <span class="section-title" style="font-size: 1.2rem;">Recommended Portfolio Projects</span>
-                        </div>
-                        <div class="projects-grid">
-                            ${projectsHtml}
+                            
+                            <div class="summary-box">
+                                <h3><i data-lucide="sparkles" size="20"></i> Executive Summary</h3>
+                                <p class="summary-text">${data.summary}</p>
+                            </div>
+                            
+                            <div class="section-header">
+                                <i data-lucide="briefcase" size="24" color="var(--primary)"></i>
+                                <span class="section-title">Recommended Portfolio Projects</span>
+                            </div>
+                            <div class="projects-grid">
+                                ${projectsHtml}
+                            </div>
                         </div>
                     </div>
                 `;
@@ -132,7 +112,7 @@
 
             } catch (e) {
                 console.error(e);
-                analysisBody.innerHTML = `<p style="color: #ef4444; text-align: center; padding: 40px;">Failed to fetch analysis.</p>`;
+                analysisBody.innerHTML = `<p style="color: var(--error); text-align: center; padding: 40px;">Failed to fetch analysis.</p>`;
             }
         }
 

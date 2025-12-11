@@ -1,6 +1,6 @@
 import json
 from litellm import completion
-from .config import MINIMAX_API_KEY, MINIMAX_API_BASE, MINIMAX_MODEL
+from .config import LLM_API_KEY, LLM_API_BASE, LLM_MODEL
 
 class LLMService:
     @staticmethod
@@ -49,9 +49,9 @@ class LLMService:
             """
             
             response = completion(
-                model=f"anthropic/{MINIMAX_MODEL}", 
-                api_key=MINIMAX_API_KEY,
-                api_base=MINIMAX_API_BASE,
+                model=f"openai/{LLM_MODEL}", 
+                api_key=LLM_API_KEY,
+                api_base=LLM_API_BASE,
                 messages=[
                     {"role": "system", "content": "You are a helpful assistant that outputs JSON."},
                     {"role": "user", "content": prompt}
@@ -95,9 +95,9 @@ class LLMService:
             """
             
             response = completion(
-                model=f"anthropic/{MINIMAX_MODEL}", 
-                api_key=MINIMAX_API_KEY,
-                api_base=MINIMAX_API_BASE,
+                model=f"openai/{LLM_MODEL}", 
+                api_key=LLM_API_KEY,
+                api_base=LLM_API_BASE,
                 messages=[
                     {"role": "system", "content": "You are a helpful assistant. Return only JSON."},
                     {"role": "user", "content": prompt}
@@ -139,23 +139,22 @@ class LLMService:
             
             Return ONLY valid JSON:
             {{
-                "top_gaps": ["Cutting-Edge Skill 1", "Modern Skill 2", ...],
+                "top_missing_skills": ["Skill1", "Skill2"],
                 "summary": "Executive summary text...",
-                "projects": [
+                "suggested_projects": [
                     {{
                         "title": "Project Name",
                         "description": "What to build...",
                         "tech_stack": "Tools to use"
-                    }},
-                     ...
+                    }}
                 ]
             }}
             """
             
             response = completion(
-                model=f"anthropic/{MINIMAX_MODEL}", 
-                api_key=MINIMAX_API_KEY,
-                api_base=MINIMAX_API_BASE,
+                model=f"openai/{LLM_MODEL}", 
+                api_key=LLM_API_KEY,
+                api_base=LLM_API_BASE,
                 messages=[
                     {"role": "system", "content": "You are a career coach. Return only JSON."},
                     {"role": "user", "content": prompt}
@@ -172,7 +171,88 @@ class LLMService:
         except Exception as e:
             print(f"Error analyzing gaps: {e}")
             return {
-                "top_gaps": [],
+                "top_missing_skills": [],
                 "summary": "Could not analyze gaps at this time.",
-                "projects": []
+                "suggested_projects": []
             }
+
+    @staticmethod
+    def tailor_resume(resume_text, job_role, company, match_reason):
+        """
+        Rewrites the resume to align with specific job details using LiteLLM.
+        """
+        prompt = f"""
+        You are an expert Resume Writer and ATS Optimizer.
+        
+        Target Job:
+        - Role: {job_role}
+        - Company: {company}
+        - Key Matching Factors: {match_reason}
+        
+        My Current Resume Content:
+        "{resume_text[:3000]}"... (truncated if too long)
+        
+        Task:
+        Rewrite my resume content to specifically target this job. 
+        1. Emphasize the skills mentioned in the 'Key Matching Factors'.
+        2. Adjust the Professional Summary to mention ability to contribute to {company}.
+        3. Tweak 2-3 bullet points in 'Experience' to use keywords from the 'Key Matching Factors'.
+        
+        Output the result in clean Markdown format. 
+        Do not add preamble or conversational filler. Start directly with the Markdown resume.
+        """
+        
+        try:
+            response = completion(
+                model=f"openai/{LLM_MODEL}", 
+                api_key=LLM_API_KEY,
+                api_base=LLM_API_BASE,
+                messages=[
+                    {"role": "system", "content": "You are an expert resume writer."},
+                    {"role": "user", "content": prompt}
+                ],
+                temperature=0.7
+            )
+            return response.choices[0].message.content.strip()
+        except Exception as e:
+            return f"Error tailoring resume: {str(e)}"
+
+    @staticmethod
+    def generate_research_summary(company_name, raw_data):
+        """
+        Summarizes raw search findings into a candidate cheat sheet.
+        """
+        prompt = f"""
+        You are an elite Job Interview Coach.
+        I am interviewing with **{company_name}**.
+        Here is unstructured gathered data from the web:
+        
+        "{raw_data[:4000]}"
+        
+        Task:
+        Create a "Company Intelligence Cheat Sheet" for me in Markdown.
+        Include:
+        1. **What they do**: One clear sentence.
+        2. **Recent News/Funding**: Any mentions of Series A/B/C or new products.
+        3. **Tech Stack Clues**: Inference on what they use based on the text.
+        4. **Culture/Values**: Keywords found.
+        5. **Ice Breaker**: One smart question I can ask the interviewer based on this news.
+        
+        If data is scarce, make reasonable inferences but note them.
+        Keep it concise and bulleted.
+        """
+        
+        try:
+            response = completion(
+                model=f"openai/{LLM_MODEL}", 
+                api_key=LLM_API_KEY,
+                api_base=LLM_API_BASE,
+                messages=[
+                    {"role": "system", "content": "You are a helpful researcher."},
+                    {"role": "user", "content": prompt}
+                ],
+                temperature=0.7
+            )
+            return response.choices[0].message.content.strip()
+        except Exception as e:
+            return f"Error generating research: {str(e)}"

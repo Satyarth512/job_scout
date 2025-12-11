@@ -21,6 +21,10 @@ class JobMatch(Base):
     link = Column(Text)
     reason = Column(Text)
     cold_message = Column(Text)
+    # Status for Kanban: 'NEW', 'APPLIED', 'INTERVIEW', 'OFFER', 'REJECTED'
+    status = Column(String(50), default='NEW')
+    # Company Research Summary
+    research_info = Column(Text)
 
 class SkillsGap(Base):
     __tablename__ = 'skills_gaps'

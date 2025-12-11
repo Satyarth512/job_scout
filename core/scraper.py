@@ -11,6 +11,27 @@ class JobScraper:
     def __init__(self):
         self.browser_manager = BrowserManager()
         self.total_matches_so_far = 0
+        self.log_file = os.path.join(os.path.dirname(__file__), "../logs/scraper.log")
+        os.makedirs(os.path.dirname(self.log_file), exist_ok=True)
+        # Clear log on init
+        with open(self.log_file, "w") as f:
+            f.write("--- Scraper Initialized ---\n")
+
+    def log(self, message):
+        print(message)
+        # 1. File Log (for UI Modal)
+        try:
+            with open(self.log_file, "a") as f:
+                f.write(f"{datetime.now().strftime('%H:%M:%S')} - {message}\n")
+        except Exception:
+            pass
+        
+        # 2. ClickHouse Log (Long-term)
+        try:
+             from .logger import logger
+             logger.log(level="INFO", source="scraper", message=message)
+        except Exception:
+            pass
     
     def read_resume(self):
         if not os.path.exists(RESUME_FILE):
@@ -26,28 +47,40 @@ class JobScraper:
             print(f"Error reading PDF: {e}")
             return None
 
-    def run(self):
-        print(f"Starting Job Scout Scraper... Target: {TARGET_MATCH_COUNT} Matches.")
+    def run(self, headless=False, filters=None):
+        if filters is None:
+            filters = {}
+        
+        self.log(f"Starting Job Scout Scraper... Target: {TARGET_MATCH_COUNT} Matches. Headless: {headless}")
+        self.log(f"Active Filters: {filters}")
         
         resume_text = self.read_resume()
         if not resume_text:
-            print("Cannot proceed without resume.")
+            self.log("Cannot proceed without resume.")
             return
 
-        print("Generating smart search keywords via LLM...")
+        self.log("Generating smart search keywords via LLM...")
         search_keywords = LLMService.suggest_search_keywords(resume_text)
-        print(f"LLM Suggested Keywords: {search_keywords}")
-
-        self.browser_manager.start(headless=False)
+        self.log(f"LLM Suggested Keywords: {search_keywords}")
+        
+        # Apply keyword exclusions if any
+        excluded_keywords = [k.strip().lower() for k in filters.get("excluded_keywords", "").split(",") if k.strip()]
+        
+        self.browser_manager.start(headless=headless)
         page = self.browser_manager.page
         
         try:
             for keyword in search_keywords:
+                # Skip keyword if it contains excluded terms
+                if any(ex in keyword.lower() for ex in excluded_keywords):
+                    self.log(f"Skipping keyword '{keyword}' due to exclusion rules.")
+                    continue
+                    
                 if self.total_matches_so_far >= TARGET_MATCH_COUNT:
-                    print(f"Target of {TARGET_MATCH_COUNT} matches reached! Stopping scraper.")
+                    self.log(f"Target of {TARGET_MATCH_COUNT} matches reached! Stopping scraper.")
                     break
 
-                print(f"\n=== Searching for: {keyword} ===")
+                self.log(f"\n=== Searching for: {keyword} ===")
                 total_processed = 0
                 current_start_offset = 0
                 
@@ -55,7 +88,7 @@ class JobScraper:
                     if self.total_matches_so_far >= TARGET_MATCH_COUNT:
                         break
 
-                    print(f"  Loading Jobs (Offset: {current_start_offset})...")
+                    self.log(f"  Loading Jobs (Offset: {current_start_offset})...")
                     
                     # Remote Filter = f_WT=2
                     encoded_keyword = keyword.replace(" ", "%20")
@@ -68,16 +101,16 @@ class JobScraper:
                             page.goto(url, timeout=60000)
                             break
                         except Exception as e:
-                            print(f"  Connection error (attempt {attempt+1}): {e}")
+                            self.log(f"  Connection error (attempt {attempt+1}): {e}")
                             self.browser_manager.human_delay(5, 10)
                             if attempt == 2:
-                                print("  Skipping this batch due to persistent network errors.")
+                                self.log("  Skipping this batch due to persistent network errors.")
                                 break
                     
                     self.browser_manager.human_delay(3, 5)
                     
                     # Scroll logic
-                    print("  Scrolling to load items...")
+                    self.log("  Scrolling to load items...")
                     last_count = 0
                     retries = 0
                     while retries < 2:
@@ -97,10 +130,10 @@ class JobScraper:
                             except: pass
 
                     job_cards = page.locator(".job-card-container").all()
-                    print(f"  Found {len(job_cards)} jobs on this page.")
+                    self.log(f"  Found {len(job_cards)} jobs on this page.")
                     
                     if len(job_cards) == 0:
-                        print("  No more jobs found.")
+                        self.log("  No more jobs found.")
                         break
 
                     for card in job_cards:
@@ -125,7 +158,7 @@ class JobScraper:
                                         if href:
                                             current_url = f"https://www.linkedin.com{href}" if href.startswith("/") else href
                                 except Exception as e:
-                                    print(f"    -> Warning: Could not extract specific link: {e}")
+                                    self.log(f"    -> Warning: Could not extract specific link: {e}")
 
                             # Fallback extraction for title/company using multiple selectors
                             title = "Unknown"
@@ -157,7 +190,26 @@ class JobScraper:
                             except Exception:
                                 pass # Keep default
 
-                            print(f"[{total_processed+1}] Checking: {title} at {company} (Hirer: {hiring_manager})")
+                            self.log(f"[{total_processed+1}] Checking: {title} at {company} (Hirer: {hiring_manager})")
+                            
+                            # --- FILTER CHECK ---
+                            # Check Excluded Companies
+                            excluded_companies = [c.strip().lower() for c in filters.get("excluded_companies", "").split(",") if c.strip()]
+                            if any(ex in company.lower() for ex in excluded_companies):
+                                self.log(f"    -> SKIPPING: Company '{company}' is in exclusion list.")
+                                total_processed += 1
+                                continue
+                                
+                            # Check Allowed Titles (if specified, otherwise allow all)
+                            allowed_titles = [t.strip().lower() for t in filters.get("allowed_titles", "").split(",") if t.strip()]
+                            if allowed_titles:
+                                # Loose match: if any allowed title word is in the job title
+                                # Or better: strict substring match
+                                if not any(allowed in title.lower() for allowed in allowed_titles):
+                                     self.log(f"    -> SKIPPING: Title '{title}' does not match allowed list.")
+                                     total_processed += 1
+                                     continue
+                            # --------------------
                             
                             # Analyze with LLM
                             res = LLMService.get_job_judgment(desc, resume_text, company, hiring_manager)
@@ -172,9 +224,9 @@ class JobScraper:
                                 # High score is good enough, AI company is a bonus
                                 is_match = True
                                 self.total_matches_so_far += 1
-                                print(f"    -> MATCH #{self.total_matches_so_far} ({score})! AI: {is_ai}")
+                                self.log(f"    -> MATCH #{self.total_matches_so_far} ({score})! AI: {is_ai}")
                             else:
-                                print(f"    -> Skip ({score}). AI: {is_ai}")
+                                self.log(f"    -> Skip ({score}). AI: {is_ai}")
                                 # Save gap analysis for jobs that were close or relevant but low score
                                 if score > 30: # Only track gaps for semi-relevant roles
                                      StorageManager.save_skills_gap({
@@ -201,7 +253,7 @@ class JobScraper:
                                 })
                                 
                         except Exception as e:
-                            print(f"    -> Error checking job: {e}")
+                            self.log(f"    -> Error checking job: {e}")
                         
                         total_processed += 1
                         
